@@ -1,0 +1,27 @@
+<REAPER_PROJECT 0.1 "7.0" 0
+  SAMPLERATE 48000 1 0
+  RENDER_RANGE 0 0 10
+  MARKER 1 0 "boing" 0 0 1 B
+  MARKER 2 2 "hurt" 0 0 1 B
+  MARKER 3 4 "death" 0 0 1 B
+  MARKER 4 6 "inflate" 0 0 1 B
+  MARKER 5 8 "popping" 0 0 1 B
+  <TRACK
+    NAME "Rubber and air"
+    VOLPAN 0.94 0 -1 -1 1
+    <FXCHAIN
+      SHOW 0
+      BYPASS 0 0 0
+      <JS "BouncyPressure.jsfx" ""
+      >
+      WAK 0 0
+    >
+    <ITEM
+      POSITION 0
+      LENGTH 10
+      NAME "Bouncy Creepers"
+      <SOURCE EMPTY
+      >
+    >
+  >
+>

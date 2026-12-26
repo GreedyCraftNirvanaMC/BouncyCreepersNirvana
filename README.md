@@ -1,25 +1,67 @@
+# BouncyCreepersNirvana
 
-Installation information
-=======
+A NeoForge 1.21.1 mod that adds a hostile mob with a spring-like gait. It jumps more often in pursuit, squashes on landing and starts inflating when a target gets close. Breaking line of sight or moving far enough away lets the fuse wind down. Manual ignition with flint and steel or a fire charge commits it to bursting.
 
-This template repository can be directly cloned to get you started with a new
-mod. Simply create a new repository cloned from this one, by following the
-instructions provided by [GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+The burst creates a shrinking area effect cloud. It does no direct blast damage and leaves blocks intact, even when mob griefing is enabled. Levitation can still lead to fall damage. Lightning charges the mob and changes the cloud settings. Killing one normally uses the active vanilla creeper loot table, including data pack overrides and skeleton drops.
 
-Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
+## Install
 
-If at any point you are missing libraries in your IDE, or you've run into problems you can
-run `gradlew --refresh-dependencies` to refresh the local cache. `gradlew clean` to reset everything 
-{this does not affect your code} and then start the process again.
+Use Java 21, Minecraft 1.21.1 and NeoForge 21.1.268 or a compatible later 21.1 build. Put `BouncyCreepersNirvana-1.21.1-1.0.0.jar` in the mods folder on both the server and the client. No extra runtime libraries or testing tools are required.
 
-Mapping Names:
-============
-By default, the MDK is configured to use the official mapping names from Mojang for methods and fields 
-in the Minecraft codebase. These names are covered by a specific license. All modders should be aware of this
-license. For the latest license text, refer to the mapping file itself, or the reference copy here:
-https://github.com/NeoForged/NeoForm/blob/main/Mojang.md
+Find the egg in the Spawn Eggs creative tab or use these commands with cheats enabled.
 
-Additional Resources: 
-==========
-Community Documentation: https://docs.neoforged.net/  
-NeoForged Discord: https://discord.neoforged.net/
+```mcfunction
+/give @s bouncy_creepersnirvana:bouncy_creeper_spawn_egg
+/summon bouncy_creepersnirvana:bouncy_creeper ~ ~ ~
+/summon bouncy_creepersnirvana:bouncy_creeper ~ ~ ~ {powered:1b}
+/summon bouncy_creepersnirvana:bouncy_creeper ~ ~ ~ {ignited:1b,Fuse:30s}
+```
+
+## Settings
+
+Open the NeoForge Mods screen, select BouncyCreepersNirvana and choose Config. The same values are stored in `config/bouncy_creepersnirvana-common.toml`. The server controls gameplay in multiplayer. Reopen the world or restart the server after changing spawn weight or group sizes.
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `jumpSound` | true | Controls the takeoff sound independently of landing, damage and bursting. |
+| `spawning.weight` | 100 | Relative monster spawn weight, 0 to 10,000. |
+| `spawning.minGroup` / `maxGroup` | 1 / 4 | Group sizes, 0 to 64. Inverted bounds are sorted. A zero in either bound or the weight disables natural spawning. |
+| `spawning.blockedDimensions` | The End and the Nether | A list of namespaced dimension IDs. Use an empty list to allow all dimensions. |
+
+The biome modifier skips the `c:is_aquatic` tag. Natural spawning requires the usual hostile mob conditions. The dimension filter removes the mob from the candidates before spawn weights are sampled.
+
+The `normal` and `charged` sections use the same keys. Durations are in game ticks, with 20 ticks per second under normal conditions.
+
+| Key | Normal | Charged | Meaning |
+| --- | ---: | ---: | --- |
+| `radius` | 2.5 | 5.0 | Initial radius in blocks, from 1 to 32. |
+| `duration` | 600 | 600 | Shrink time. Zero disables the cloud. |
+| `nausea` | 200 | 400 | Duration of Nausea I. Zero disables this effect. |
+| `levitation` | 140 | 280 | Duration of Levitation I. Zero disables this effect. |
+
+The cloud waits 10 ticks before applying effects. It loses 0.5 blocks of radius per hit in addition to its steady shrinkage. The game removes it when its radius falls below half a block or the timer expires.
+
+## Compatibility and origin
+
+This is an independent implementation informed by [Bouncy Creepers by vadis365](https://www.curseforge.com/minecraft/mc-mods/bouncy-creepers) and the behavior of [release 0.0.4](https://www.curseforge.com/minecraft/mc-mods/bouncy-creepers/files/2649128) for Forge 1.12.2. That project is marked All Rights Reserved. No code, sound files or artwork from its JAR are distributed here. The game supplies the base renderer and charged layer at runtime. The five sound effects are original REAPER synth patches in a single project.
+
+The new namespace is `bouncy_creepersnirvana`. Existing 1.12.2 saves, numeric dimension IDs and Forge CFG files are not migrated automatically. NBT uses `powered`, `Fuse`, `ignited`, `ExplosionRadius` and `wasOnGround`. Cloud radius comes from the configuration. The current game handles cats and ocelots, creeper igniters, charged head drops and the creeper loot table. Use the new namespace in commands and data packs.
+
+## Development
+
+Use the included Gradle wrapper and a locally installed JDK 21. The project disables automatic JDK downloads.
+
+```powershell
+.\gradlew.bat runData
+.\gradlew.bat build
+.\gradlew.bat runGameTestServer
+.\gradlew.bat runClient
+```
+
+The release is in `build/libs`. Language files, the spawn egg model, sound definitions and the GameTest arena are generated by `runData`. Tests run in `run/gametest` with their own configuration. Use default settings there. The release excludes tests, the arena, source audio and MCP Test.
+
+One access transformer makes `Creeper.explodeCreeper()V` protected. Only the new subclass overrides it. This keeps the vanilla fuse, interaction and network synchronization in one place. A regression test checks that ordinary creepers still explode.
+
+To rebuild sound effects, open `art-src/audio/BouncyCreepers.rpp` in REAPER with its local Effects folder, render the full 10-second timeline to WAV at 48 kHz, then run `art-src/audio/Encode.ps1 -Render <wav-file>` with FFmpeg on PATH. The script exports positional, single-channel Vorbis files.
+
+The original NeoForge MDK license is in `TEMPLATE_LICENSE.txt`. The mod metadata retains the project default of All Rights Reserved.

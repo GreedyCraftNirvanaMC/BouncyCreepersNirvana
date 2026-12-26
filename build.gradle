@@ -15,14 +15,50 @@ group = mod_group_id
 sourceSets.main.resources {
     srcDir('src/generated/resources')
 
-    exclude("src/generated/**/.cache")
+    // 排除规则以资源根目录为起点，避免把数据生成器的本机缓存打进发布包。
+    exclude('.cache/**')
 }
+
+// 让开发环境直接发现 GameTest，发布时排除测试类和场地。
+sourceSets.main.java.srcDir('src/gametest/java')
+tasks.named('jar', Jar) {
+    exclude "com/gctn/${mod_id}/gametest/**"
+    exclude "com/gctn/${mod_id}/BouncyConfigTests*.class"
+    exclude "data/${mod_id}/structure/test_arena.nbt"
+}
+
+def releaseFile = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def namespace = mod_id
+def verifyReleaseJar = tasks.register('verifyReleaseJar') {
+    inputs.file(releaseFile)
+    doLast {
+        new java.util.jar.JarFile(releaseFile.get().asFile).withCloseable { archive ->
+            // 直接检验归档条目，同时覆盖遗漏的运行时资源和误收的开发文件。
+            def names = archive.entries().collect { it.name }
+            def unexpected = names.findAll {
+                it.startsWith('.cache/') || it.startsWith('art-src/') || it.contains('/gametest/') ||
+                    it.contains('BouncyConfigTests') || it.endsWith('/test_arena.nbt') || it.contains('mcptest')
+            }
+            if (unexpected) throw new GradleException("Development files in release: $unexpected")
+            def required = ['META-INF/neoforge.mods.toml', 'META-INF/accesstransformer.cfg',
+                            "assets/${namespace}/sounds.json", "assets/${namespace}/lang/en_us.json",
+                            "assets/${namespace}/lang/zh_cn.json", "assets/${namespace}/models/item/bouncy_creeper_spawn_egg.json",
+                            "data/${namespace}/neoforge/biome_modifier/add_spawns.json"]
+            ['boing', 'hurt', 'death', 'inflate', 'popping'].each { action ->
+                required.add("assets/${namespace}/sounds/bouncy_creeper_${action}.ogg")
+            }
+            def missing = required.findAll { archive.getEntry(it.toString()) == null }
+            if (missing) throw new GradleException("Missing release files: $missing")
+        }
+    }
+}
+tasks.named('check') { dependsOn verifyReleaseJar }
 
 repositories {
 }
 
 base {
-    archivesName = mod_id
+    archivesName = "${mod_name}-${minecraft_version}"
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -43,17 +79,21 @@ neoForge {
 
         server {
             server()
+            gameDirectory = file('run/server')
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         gameTestServer {
             type = "gameTestServer"
+            gameDirectory = file('run/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         data {
             data()
+            gameDirectory = file('run/data')
+            programArguments.addAll '--input', file('src/gametest/snbt').getAbsolutePath()
             programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
         }
 
@@ -105,13 +145,13 @@ publishing {
     }
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            url = "file://${project.projectDir}/repo"
         }
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8' 
+    options.encoding = 'UTF-8'
 }
 
 idea {

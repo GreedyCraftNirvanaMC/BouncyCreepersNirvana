@@ -1,0 +1,32 @@
+{
+  "bouncy_creeper_boing": {
+    "sounds": [
+      "bouncy_creepersnirvana:bouncy_creeper_boing"
+    ],
+    "subtitle": "subtitles.bouncy_creepersnirvana.bouncy_creeper_boing"
+  },
+  "bouncy_creeper_death": {
+    "sounds": [
+      "bouncy_creepersnirvana:bouncy_creeper_death"
+    ],
+    "subtitle": "subtitles.bouncy_creepersnirvana.bouncy_creeper_death"
+  },
+  "bouncy_creeper_hurt": {
+    "sounds": [
+      "bouncy_creepersnirvana:bouncy_creeper_hurt"
+    ],
+    "subtitle": "subtitles.bouncy_creepersnirvana.bouncy_creeper_hurt"
+  },
+  "bouncy_creeper_inflate": {
+    "sounds": [
+      "bouncy_creepersnirvana:bouncy_creeper_inflate"
+    ],
+    "subtitle": "subtitles.bouncy_creepersnirvana.bouncy_creeper_inflate"
+  },
+  "bouncy_creeper_popping": {
+    "sounds": [
+      "bouncy_creepersnirvana:bouncy_creeper_popping"
+    ],
+    "subtitle": "subtitles.bouncy_creepersnirvana.bouncy_creeper_popping"
+  }
+}
