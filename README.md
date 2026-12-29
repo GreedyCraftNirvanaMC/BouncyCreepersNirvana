@@ -1,5 +1,7 @@
 # BouncyCreepersNirvana
 
+[![Build](https://github.com/GreedyCraftNirvanaMC/BouncyCreepersNirvana/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/GreedyCraftNirvanaMC/BouncyCreepersNirvana/actions/workflows/build.yml)
+
 A NeoForge 1.21.1 mod that adds a hostile mob with a spring-like gait. It jumps more often in pursuit, squashes on landing and starts inflating when a target gets close. Breaking line of sight or moving far enough away lets the fuse wind down. Manual ignition with flint and steel or a fire charge commits it to bursting.
 
 The burst creates a shrinking area effect cloud. It does no direct blast damage and leaves blocks intact, even when mob griefing is enabled. Levitation can still lead to fall damage. Lightning charges the mob and changes the cloud settings. Killing one normally uses the active vanilla creeper loot table, including data pack overrides and skeleton drops.
@@ -65,3 +67,13 @@ One access transformer makes `Creeper.explodeCreeper()V` protected. Only the new
 To rebuild sound effects, open `art-src/audio/BouncyCreepers.rpp` in REAPER with its local Effects folder, render the full 10-second timeline to WAV at 48 kHz, then run `art-src/audio/Encode.ps1 -Render <wav-file>` with FFmpeg on PATH. The script exports positional, single-channel Vorbis files.
 
 The original NeoForge MDK license is in `TEMPLATE_LICENSE.txt`. The mod metadata retains the project default of All Rights Reserved.
+
+## Builds and releases
+
+The [Build workflow](https://github.com/GreedyCraftNirvanaMC/BouncyCreepersNirvana/actions/workflows/build.yml) checks generated resources, runs the NeoForge GameTests and verifies the release JAR, including the mod ID and version. Each successful run keeps its JAR as a downloadable artifact for seven days.
+
+To preview a release, open the [CurseForge workflow](https://github.com/GreedyCraftNirvanaMC/BouncyCreepersNirvana/actions/workflows/curseforge.yml), select **Run workflow** and enter a tag such as `beta-1.0.1`. A preview builds the selected branch with the supplied version. It creates no tag and uploads nothing to CurseForge.
+
+Before publishing, set the repository's Actions variable `CURSEFORGE_PROJECT_ID` to the numeric ID of the **BouncyCreepersNirvana** project and store its upload token in the Actions secret `CURSEFORGE_TOKEN`. Update [CHANGELOG.md](CHANGELOG.md) before tagging.
+
+Pushing a new `alpha-X.Y.Z`, `beta-X.Y.Z` or `release-X.Y.Z` tag in the upstream repository publishes the verified JAR for the corresponding channel. For example, `release-1.0.1` builds `BouncyCreepersNirvana-1.21.1-1.0.1.jar` with embedded version `1.0.1`. Updating or deleting an existing tag does not publish.

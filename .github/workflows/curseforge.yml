@@ -1,0 +1,107 @@
+name: CurseForge
+run-name: ${{ github.event_name == 'push' && 'Publish' || 'Preview' }} ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags: ['alpha-*', 'beta-*', 'release-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Preview a tag without publishing (e.g. beta-1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    outputs:
+      channel: ${{ steps.tag.outputs.channel }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Validate the tag and resolve the release channel
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          if [[ ! "$TAG" =~ ^(alpha|beta|release)-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Expected alpha-X.Y.Z, beta-X.Y.Z or release-X.Y.Z."
+            exit 1
+          fi
+          channel=${BASH_REMATCH[1]}
+          version=${BASH_REMATCH[2]}
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "BouncyCreepersNirvana $version · $channel · Minecraft 1.21.1 · NeoForge · Client and server · Java 21" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: prepare
+    uses: ./.github/workflows/build.yml
+    with:
+      release_version: ${{ needs.prepare.outputs.version }}
+
+  publish:
+    needs: [prepare, build]
+    # 只有本仓库新建的发布标签能上传。预演、分支构建和拉取请求均不读取令牌。
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted &&
+      github.repository == 'GreedyCraftNirvanaMC/BouncyCreepersNirvana'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+      ARTIFACT: ${{ needs.build.outputs.artifact }}
+    steps:
+      - name: Check CurseForge configuration
+        env:
+          HAS_TOKEN: ${{ secrets.CURSEFORGE_TOKEN != '' }}
+        shell: bash
+        run: |
+          if [[ ! "$CURSEFORGE_PROJECT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Set the CURSEFORGE_PROJECT_ID Actions variable to the BouncyCreepersNirvana project ID."
+            exit 1
+          fi
+          if [[ "$HAS_TOKEN" != "true" ]]; then
+            echo "::error::Configure the CURSEFORGE_TOKEN Actions secret."
+            exit 1
+          fi
+
+      - name: Download the verified JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: release
+
+      - name: Publish to CurseForge
+        id: upload
+        uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
+        with:
+          curseforge-id: ${{ env.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release/${{ env.ARTIFACT }}.jar
+          name: ${{ env.ARTIFACT }}.jar
+          version: ${{ needs.prepare.outputs.version }}
+          version-type: ${{ needs.prepare.outputs.channel }}
+          loaders: neoforge
+          game-versions: '1.21.1'
+          environment: client | server
+          java: '21'
+          changelog: '[BouncyCreepersNirvana ${{ github.ref_name }} changelog](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md)'
+          retry-attempts: 1
+
+      - name: Confirm CurseForge upload
+        env:
+          FILE_ID: ${{ steps.upload.outputs.curseforge-version }}
+          FILE_URL: ${{ steps.upload.outputs.curseforge-url }}
+        shell: bash
+        run: |
+          if [[ ! "$FILE_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::No file ID returned. Check CurseForge before retrying."
+            exit 1
+          fi
+          echo "[CurseForge file $FILE_ID]($FILE_URL)" >> "$GITHUB_STEP_SUMMARY"

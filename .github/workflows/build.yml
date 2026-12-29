@@ -1,30 +1,112 @@
 name: Build
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+    # 发布标签只触发 CurseForge 工作流，由它调用这里的构建。
+    tags-ignore: ['alpha-*', 'beta-*', 'release-*']
+  pull_request:
+  workflow_call:
+    inputs:
+      release_version:
+        required: true
+        type: string
+    outputs:
+      artifact:
+        description: Name of the verified artifact and its JAR without the extension
+        value: ${{ jobs.build.outputs.artifact }}
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.verify.outputs.artifact }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Check out sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          fetch-tags: true
+          persist-credentials: false
 
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
+          distribution: temurin
           java-version: '21'
-          distribution: 'temurin'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      # This is needed to be able to run ./gradlew below
-      # You can run `git update-index --chmod +x gradlew` then remove this step.
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
+      - name: Check generated resources
+        shell: bash
+        run: |
+          ./gradlew runData
+          changes=$(git status --porcelain --untracked-files=all -- src/generated/resources)
+          if [[ -n "$changes" ]]; then
+            echo "::error::Run ./gradlew runData and commit the generated resources."
+            echo "$changes"
+            exit 1
+          fi
 
-      - name: Build with Gradle
-        run: ./gradlew build
+      - name: Build and run NeoForge GameTests
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          if [[ -n "$RELEASE_VERSION" ]]; then
+            ./gradlew build runGameTestServer "-Pmod_version=$RELEASE_VERSION"
+          else
+            ./gradlew build runGameTestServer
+          fi
+
+      - name: Verify GameTest results, runtime JAR and embedded version
+        id: verify
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        shell: python
+        run: |
+          import hashlib
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          # 防止测试注册失效后服务器正常退出，却没有实际执行所有测试。
+          tests = sum(len(re.findall(r"^\s*@GameTest\b", source.read_text(encoding="utf-8"), re.M))
+                      for source in Path("src/gametest/java").rglob("*.java"))
+          # 日志的日期前缀采用系统区域编码，只匹配跨平台一致的 ASCII 结果。
+          log = Path("run/gametest/logs/latest.log").read_bytes()
+          if not tests or f"All {tests} required tests passed".encode("ascii") not in log:
+              raise SystemExit(f"Expected {tests} successful GameTests. Check the server log.")
+
+          properties = Path("gradle.properties").read_text(encoding="utf-8")
+          version = os.environ["RELEASE_VERSION"] or re.search(r"^mod_version=(.+)$", properties, re.M)[1]
+          artifact = f"BouncyCreepersNirvana-1.21.1-{version}"
+          path = Path("build/libs", artifact + ".jar")
+          with ZipFile(path) as jar:
+              if jar.testzip() is not None:
+                  raise SystemExit("Corrupt runtime JAR")
+              jar.getinfo("com/gctn/bouncy_creepersnirvana/BouncyCreepersNirvana.class")
+              metadata = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8"))
+              mods = [(mod["modId"], mod["version"]) for mod in metadata["mods"]]
+              if mods != [("bouncy_creepersnirvana", version)]:
+                  raise SystemExit(f"Unexpected mod ID or version: {mods}")
+
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"artifact={artifact}", file=output)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(f"{tests} GameTests passed. Verified {path.name}.\n\nSHA-256 {digest}", file=summary)
+
+      - name: Save the verified JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.verify.outputs.artifact }}
+          path: build/libs/${{ steps.verify.outputs.artifact }}.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
